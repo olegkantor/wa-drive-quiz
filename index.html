@@ -399,7 +399,7 @@ function renderAdmin(){
   const passes=list.filter(r=>r.passed===true||r.passed==="TRUE").length;
   $("astat").textContent=list.length+" sessions · "+passes+" passed";
   $("alist").innerHTML=list.map(r=>{
-    const t=new Date(r.time),ok=Number(r.score)===Number(r.total);
+    const t=new Date(String(r.time).replace(/Z$/,"")),ok=Number(r.score)===Number(r.total);
     return '<details class="sess"><summary><span class="s">'+esc(r.score)+' / '+esc(r.total)+'</span><span class="'+(ok?"p":"f")+'">'+(ok?"PASS":"FAIL")+'</span><span>'+esc(r.level)+'</span><span>'+esc(r.user)+'</span><span>'+esc(isNaN(t)?r.time:t.toLocaleString())+'</span></summary><div class="ans">'+
     (r.answers||[]).map((a,i)=>'<div>'+(i+1)+'. '+esc(a.q)+'<br><span class="'+(a.ok?"k":"x")+'">Answered: '+esc(a.chosen)+'</span>'+(a.ok?'':'<br><span class="k">Correct: '+esc(a.correct)+'</span>')+'</div>').join("")+'</div></details>';
   }).join("")||'<p>No sessions yet.</p>';
