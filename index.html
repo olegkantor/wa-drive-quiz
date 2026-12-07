@@ -45,6 +45,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
     </div>
     <div class="tools">
       <span class="who" id="who"></span>
+      <button class="tb hidden" id="adminBtn" type="button">Admin</button>
       <button class="tb" id="restartBtn" type="button">Restart</button>
       <button class="tb" id="loginBtn" type="button">Log in</button>
     </div>
@@ -130,6 +131,33 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
 .src{font-size:13px;color:var(--muted);margin:0 0 30px}
 </style>
   <div id="result" class="result hidden"></div>
+<style>
+.adm{margin:18px 0 30px}
+.adm h2{font-size:24px;margin:0 0 10px}
+.akey{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.akey input,.akey select{flex:1 1 200px;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+.akey button{background:var(--green);color:#fff;border:0;font-weight:700;padding:0 18px}
+.astat{font-size:14px;color:var(--muted);margin-bottom:10px}
+.sess{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+.sess summary{cursor:pointer;padding:12px 14px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;min-height:44px}
+.sess summary .s{font-weight:800;white-space:nowrap}
+.sess .p{color:var(--green);font-weight:700}.sess .f{color:var(--red);font-weight:700}
+.sess .ans{padding:0 14px 12px;font-size:14px}
+.sess .ans div{border-top:1px solid var(--line);padding:8px 0}
+.sess .x{color:var(--red)}.sess .k{color:var(--green)}
+.saved{font-size:14px;color:var(--muted);text-align:center;margin-top:8px}
+</style>
+  <div id="admin" class="adm hidden">
+    <h2>Admin: test history</h2>
+    <div class="akey">
+      <input id="akey" type="password" placeholder="Admin key" aria-label="Admin key" autocomplete="off">
+      <button type="button" id="aload">Load</button>
+    </div>
+    <div class="akey"><select id="afilter" aria-label="Filter by user"><option value="">All users</option></select></div>
+    <div class="astat" id="astat"></div>
+    <div id="alist"></div>
+    <div class="again"><button type="button" id="aback">Back to quiz</button></div>
+  </div>
   <p class="src">Questions are based on the Washington State Driver Guide (DOL) and RCW Title 46. Practice tool only; not affiliated with the Department of Licensing.</p>
 </section>
 </main>
@@ -139,6 +167,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--yellow);outline
 // Approved accounts (client-side check; real enforcement belongs to the host, e.g. Cloudflare Access).
 const ALLOWED=["alekkantor@gmail.com","spikekantor11@gmail.com"];
 const N=20;
+// Results backend (Google Apps Script web app writing to a Google Sheet) and admin account.
+const API="https://script.google.com/macros/s/AKfycbwmD003o54AQBMWBRKyO-zSWfEAwFLwEIRlwsgkXalBuX5olXOIaE9mXstx83a0PsfX/exec";
+const ADMIN="alekkantor@gmail.com";
 
 // Each item: q = question, a = [correct, wrong, wrong, wrong], e = explanation.
 const BANK={
@@ -272,7 +303,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 
 let user=store.get("waq_user");
 let level=store.get("waq_level")||"easy";
-let qs=[],idx=0,right=0,missed=[];
+let qs=[],idx=0,right=0,missed=[],log=[],rows=[];
 
 function renderAuth(){
   const ok=user&&ALLOWED.includes(user);
@@ -281,13 +312,16 @@ function renderAuth(){
   $("restartBtn").classList.toggle("hidden",!ok);
   $("who").textContent=ok?user:"";
   $("loginBtn").textContent=ok?"Log out":"Log in";
+  $("adminBtn").classList.toggle("hidden",!(ok&&user===ADMIN));
+  if(!ok)$("admin").classList.add("hidden");
   if(ok&&!qs.length)start();
 }
 function start(){
   document.querySelectorAll(".lv").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===level));
   qs=shuffle(BANK[level]).slice(0,N).map(x=>({q:x.q,e:x.e,c:x.a[0],o:shuffle(x.a)}));
-  idx=0;right=0;missed=[];
-  $("quiz").classList.remove("hidden");$("result").classList.add("hidden");
+  idx=0;right=0;missed=[];log=[];
+  $("quiz").classList.remove("hidden");$("result").classList.add("hidden");$("admin").classList.add("hidden");
+  document.querySelector(".levels").classList.remove("hidden");
   show();
 }
 function show(){
@@ -304,6 +338,7 @@ function pick(i){
   const it=qs[idx],btns=[...document.querySelectorAll(".opt")];
   const ok=it.o[i]===it.c;
   btns.forEach((b,k)=>{b.disabled=true;if(it.o[k]===it.c)b.classList.add("ok")});
+  log.push({q:it.q,chosen:it.o[i],correct:it.c,ok:ok});
   if(ok)right++;else{btns[i].classList.add("bad");missed.push({q:it.q,y:it.o[i],c:it.c,e:it.e})}
   const fb=$("fb");fb.className="fb"+(ok?"":" no");
   fb.innerHTML="<strong>"+(ok?"Correct.":"Incorrect.")+"</strong>"+esc(it.e);
@@ -318,7 +353,10 @@ function finish(){
   const r=$("result");r.classList.remove("hidden");
   r.innerHTML='<div class="verdict '+(pass?"pass":"fail")+'"><div class="big">'+right+' / '+N+'</div><p><strong>'+(pass?"PASS":"FAIL")+'</strong> · '+esc(level)+' level · pass mark is 20 / 20</p></div>'+
   (missed.length?'<div class="miss"><h3>Missed questions</h3>'+missed.map(m=>'<div class="mi"><div>'+esc(m.q)+'</div><div class="y">Your answer: '+esc(m.y)+'</div><div class="c">Correct: '+esc(m.c)+'</div><div>'+esc(m.e)+'</div></div>').join("")+'</div>':'')+
-  '<div class="again"><button class="pri" type="button" id="againBtn">New 20 questions</button>'+(level!=="hard"&&pass?'<button type="button" id="upBtn">Next level</button>':'')+'</div><div class="best">Best on '+esc(level)+' in this browser: '+best+' / '+N+'</div>';
+  '<div class="again"><button class="pri" type="button" id="againBtn">New 20 questions</button>'+(level!=="hard"&&pass?'<button type="button" id="upBtn">Next level</button>':'')+'</div><div class="best">Best on '+esc(level)+' in this browser: '+best+' / '+N+'</div><div class="saved" id="saved">Saving result…</div>';
+  fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({user:user,level:level,score:right,total:N,answers:log})})
+    .then(r=>r.json()).then(d=>{$("saved").textContent=d.ok?"Result saved.":"Result not saved."})
+    .catch(()=>{$("saved").textContent="Result not saved (offline?)."});
   $("againBtn").onclick=start;
   if($("upBtn"))$("upBtn").onclick=()=>{level=level==="easy"?"medium":"hard";store.set("waq_level",level);start()};
   r.scrollIntoView({behavior:"smooth",block:"start"});
@@ -335,6 +373,42 @@ $("loginForm").addEventListener("submit",e=>{
   if(ALLOWED.includes(v)){user=v;store.set("waq_user",v);$("loginErr").textContent="";renderAuth()}
   else $("loginErr").textContent="This email is not on the access list.";
 });
+function openAdmin(){
+  $("quiz").classList.add("hidden");$("result").classList.add("hidden");
+  document.querySelector(".levels").classList.add("hidden");
+  $("admin").classList.remove("hidden");
+  $("akey").value=store.get("waq_akey")||"";
+  if($("akey").value)loadAdmin();
+}
+function loadAdmin(){
+  const k=$("akey").value.trim();if(!k)return;
+  store.set("waq_akey",k);
+  $("astat").textContent="Loading…";
+  fetch(API+"?key="+encodeURIComponent(k)).then(r=>r.json()).then(d=>{
+    if(!d.ok){$("astat").textContent="Wrong admin key.";$("alist").innerHTML="";return}
+    rows=d.rows.slice().reverse();
+    const users=[...new Set(rows.map(r=>r.user))];
+    const f=$("afilter"),cur=f.value;
+    f.innerHTML='<option value="">All users</option>'+users.map(u=>'<option>'+esc(u)+'</option>').join("");
+    f.value=users.includes(cur)?cur:"";
+    renderAdmin();
+  }).catch(()=>{$("astat").textContent="Could not reach the results service."});
+}
+function renderAdmin(){
+  const u=$("afilter").value,list=rows.filter(r=>!u||r.user===u);
+  const passes=list.filter(r=>r.passed===true||r.passed==="TRUE").length;
+  $("astat").textContent=list.length+" sessions · "+passes+" passed";
+  $("alist").innerHTML=list.map(r=>{
+    const t=new Date(r.time),ok=Number(r.score)===Number(r.total);
+    return '<details class="sess"><summary><span class="s">'+esc(r.score)+' / '+esc(r.total)+'</span><span class="'+(ok?"p":"f")+'">'+(ok?"PASS":"FAIL")+'</span><span>'+esc(r.level)+'</span><span>'+esc(r.user)+'</span><span>'+esc(isNaN(t)?r.time:t.toLocaleString())+'</span></summary><div class="ans">'+
+    (r.answers||[]).map((a,i)=>'<div>'+(i+1)+'. '+esc(a.q)+'<br><span class="'+(a.ok?"k":"x")+'">Answered: '+esc(a.chosen)+'</span>'+(a.ok?'':'<br><span class="k">Correct: '+esc(a.correct)+'</span>')+'</div>').join("")+'</div></details>';
+  }).join("")||'<p>No sessions yet.</p>';
+}
+$("adminBtn").addEventListener("click",openAdmin);
+$("aload").addEventListener("click",loadAdmin);
+$("akey").addEventListener("keydown",e=>{if(e.key==="Enter")loadAdmin()});
+$("afilter").addEventListener("change",renderAdmin);
+$("aback").addEventListener("click",start);
 renderAuth();
 }
 </script>
