@@ -2,7 +2,8 @@
 
 Single-file web app (`index.html`) for practicing Washington State driving laws.
 
-- Three levels: Easy (direct rule questions, 54), Medium (short situations, 34), Hard (scenarios, 183 incl. 52 with road diagrams)
+- Four levels: Easy (direct rule questions, 54), Medium (short situations, 34), Hard (scenarios, 183 incl. 52 with road diagrams)
+- Situations (200 real-life traffic cases, every one with a road diagram)
 - 20 randomized questions per session, shuffled answers, pass mark 20/20
 - Level selector, Restart, Log in / Log out; works on mobile and desktop
 - Sources: Washington State Driver Guide (DOL) and RCW Title 46
