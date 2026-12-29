@@ -19,3 +19,10 @@ Cloudflare Pages and protect it with Cloudflare Access (free for up to 50 users)
 3. Policy: Allow → Include → Emails → `alekkantor@gmail.com`, `spikekantor11@gmail.com`. Login method: One-time PIN.
 
 Every push to `main` redeploys automatically; each commit is a stored version.
+
+## Tests
+
+- Unit tests (question banks, diagrams, non-repeating draws): `node --test tests/unit.test.js`
+- Regression tests (full browser flows with Playwright; backend mocked, dummy admin key): `python3 tests/regression_test.py`
+
+Retakes: every level can be retaken any number of times. Each retake draws 20 new questions and repeats none until that level's whole pool has been used.

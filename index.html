@@ -800,6 +800,16 @@ situations:[
 {k:"two",o:{c:"dash"},i:[["me",120,140,"e"],["tx",160,40,"intermediate driver, hands-free call",9]],q:"An intermediate-license driver gets a hands-free call. May they answer?",a:["No, except to report an emergency","Yes; hands-free use is legal for everyone","Yes, if the call is from a parent","Yes, for calls under a minute"],e:"Intermediate license holders may not use wireless devices except for emergencies (Driver Guide)."}
 ]};
 
+// Level order and labels; next level after a pass.
+const LABEL={easy:"Easy",medium:"Medium",hard:"Hard",situations:"Situations"};
+const NEXT={easy:"medium",medium:"hard",hard:"situations"};
+// Draw the next n questions from a level without repeats until the pool is used up.
+// queue: remaining shuffled indices (array or undefined); size: pool size; mix: shuffle fn.
+function nextBatch(queue,size,n,mix){
+  let q=queue?queue.slice():[];
+  if(q.length<n){const fresh=mix([...Array(size).keys()]).filter(i=>!q.includes(i));q=q.concat(fresh)}
+  return {take:q.slice(0,n),rest:q.slice(n)};
+}
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -807,7 +817,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 
 let user=store.get("waq_user");
 let level=store.get("waq_level")||"easy";
-let qs=[],idx=0,right=0,missed=[],log=[],rows=[];
+let qs=[],idx=0,right=0,missed=[],log=[],rows=[];const queues={};
 
 function renderAuth(){
   const ok=user&&ALLOWED.includes(user);
@@ -822,7 +832,8 @@ function renderAuth(){
 }
 function start(){
   document.querySelectorAll(".lv").forEach(b=>b.setAttribute("aria-pressed",b.dataset.l===level));
-  qs=shuffle(BANK[level]).slice(0,N).map(x=>({q:x.q,e:x.e,d:x.d,sc:x.k?x:null,c:x.a[0],o:shuffle(x.a)}));
+  const nb=nextBatch(queues[level],BANK[level].length,N,shuffle);queues[level]=nb.rest;
+  qs=nb.take.map(i=>BANK[level][i]).map(x=>({q:x.q,e:x.e,d:x.d,sc:x.k?x:null,c:x.a[0],o:shuffle(x.a)}));
   idx=0;right=0;missed=[];log=[];
   $("quiz").classList.remove("hidden");$("result").classList.add("hidden");$("admin").classList.add("hidden");
   document.querySelector(".levels").classList.remove("hidden");
@@ -858,12 +869,12 @@ function finish(){
   const r=$("result");r.classList.remove("hidden");
   r.innerHTML='<div class="verdict '+(pass?"pass":"fail")+'"><div class="big">'+right+' / '+N+'</div><p><strong>'+(pass?"PASS":"FAIL")+'</strong> · '+esc(level)+' level · pass mark is 20 / 20</p></div>'+
   (missed.length?'<div class="miss"><h3>Missed questions</h3>'+missed.map(m=>'<div class="mi"><div>'+esc(m.q)+'</div><div class="y">Your answer: '+esc(m.y)+'</div><div class="c">Correct: '+esc(m.c)+'</div><div>'+esc(m.e)+'</div></div>').join("")+'</div>':'')+
-  '<div class="again"><button class="pri" type="button" id="againBtn">New 20 questions</button>'+(level!=="hard"&&pass?'<button type="button" id="upBtn">Next level</button>':'')+'</div><div class="best">Best on '+esc(level)+' in this browser: '+best+' / '+N+'</div><div class="saved" id="saved">Saving result…</div>';
+  '<div class="again"><button class="pri" type="button" id="againBtn">Retake '+LABEL[level]+' (new 20)</button>'+(pass&&NEXT[level]?'<button type="button" id="upBtn">Next level: '+LABEL[NEXT[level]]+'</button>':'')+'</div><div class="best">Best on '+esc(level)+' in this browser: '+best+' / '+N+'</div><div class="saved" id="saved">Saving result…</div>';
   fetch(API,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({user:user,level:level,score:right,total:N,answers:log})})
     .then(r=>r.json()).then(d=>{$("saved").textContent=d.ok?"Result saved.":"Result not saved."})
     .catch(()=>{$("saved").textContent="Result not saved (offline?)."});
   $("againBtn").onclick=start;
-  if($("upBtn"))$("upBtn").onclick=()=>{level=level==="easy"?"medium":"hard";store.set("waq_level",level);start()};
+  if($("upBtn"))$("upBtn").onclick=()=>{level=NEXT[level];store.set("waq_level",level);start()};
   r.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
